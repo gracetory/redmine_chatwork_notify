@@ -1,0 +1,158 @@
+<%# プラグイン設定画面 %>
+<style>
+  .cw-settings-section { margin-bottom: 24px; }
+  .cw-settings-section h4 { margin: 0 0 10px; padding-bottom: 6px; border-bottom: 1px solid #ddd; color: #333; }
+  .cw-field-row { margin-bottom: 12px; }
+  .cw-field-row label { display: block; font-weight: bold; margin-bottom: 4px; }
+  .cw-field-row input[type=text], .cw-field-row textarea { width: 100%; box-sizing: border-box; }
+  .cw-field-row textarea { height: 100px; font-family: monospace; font-size: 12px; line-height: 1.6; }
+  .cw-placeholder-list { margin: 8px 0 0; padding: 10px 12px; background: #f5f5f5; border: 1px solid #e0e0e0; border-radius: 3px; font-size: 12px; line-height: 1.8; }
+  .cw-placeholder-list code { background: #e8e8e8; padding: 1px 4px; border-radius: 2px; font-family: monospace; color: #c7254e; }
+  .cw-hint { color: #888; font-size: 11px; margin-top: 3px; padding-bottom:6px; }
+</style>
+
+<%# ── Section 1: API設定 ── %>
+<div class="cw-settings-section">
+  <h4>API設定</h4>
+
+  <div class="cw-field-row">
+    <input type="text"
+           id="settings_api_token"
+           name="settings[api_token]"
+           value="<%= settings['api_token'] %>"
+           placeholder="ChatWorkのAPIトークンを入力"
+           autocomplete="off" />
+    <div class="cw-hint">
+      ChatWork管理画面「サービス連携 &gt; API設定」から取得してください。
+    </div>
+  </div>
+
+  <div class="cw-field-row">
+    <input type="text"
+           id="settings_default_room_id"
+           name="settings[default_room_id]"
+           value="<%= settings['default_room_id'] %>"
+           placeholder="例: 123456789"
+           style="width: 240px; font-family: monospace;" />
+    <div class="cw-hint">
+      チケット画面でルームIDが未入力の場合にここを使用します。<br>
+      ChatWork URLの <code>#!rid<strong>xxxxxxx</strong></code> の数字部分です。
+    </div>
+  </div>
+</div>
+
+<%# ── Section 2: 通知フォーマット ── %>
+<div class="cw-settings-section">
+  <h4>通知フォーマット設定</h4>
+
+  <%# プレースホルダー一覧 %>
+  <div class="cw-placeholder-list">
+    <strong>使用できるプレースホルダー：</strong><br>
+    <code>{{issue_id}}</code> チケット番号　
+    <code>{{title}}</code> タイトル　
+    <code>{{url}}</code> URL　
+    <code>{{project}}</code> プロジェクト名　
+    <code>{{tracker}}</code> トラッカー　
+    <code>{{status}}</code> ステータス　
+    <code>{{priority}}</code> 優先度　
+    <code>{{assigned_to}}</code> 担当者　
+    <code>{{author}}</code> 作成者　
+    <code>{{description}}</code> 本文（説明）　
+    <code>{{due_date}}</code> 期日
+    <code>{{comment}}</code> コメント（編集時の注記）
+  </div>
+
+  <br>
+
+  <div class="cw-field-row">
+    <textarea id="settings_new_format"
+              name="settings[new_format]"
+              rows="7"><%= settings['new_format'] %></textarea>
+    <div class="cw-hint">
+      チケットを新規作成した際にChatWorkへ送信するメッセージのテンプレートです。
+    </div>
+  </div>
+
+  <div class="cw-field-row">
+    <textarea id="settings_edit_format"
+              name="settings[edit_format]"
+              rows="7"><%= settings['edit_format'] %></textarea>
+    <div class="cw-hint">
+      チケットを更新した際にChatWorkへ送信するメッセージのテンプレートです。<br>
+    </div>
+  </div>
+</div>
+
+<%# ── Section 3: 接続テスト ── %>
+<div class="cw-settings-section">
+  <h4>接続テスト</h4>
+  <div class="cw-hint" style="color:#555; font-size:13px; margin-bottom:10px;">
+    設定を保存後、テストメッセージを送信して疎通を確認できます。
+  </div>
+
+  <div style="display:flex; align-items:center; gap:12px; flex-wrap:wrap;">
+    <button type="button"
+            id="cw_test_btn"
+            onclick="cwSendTest()"
+            style="padding:5px 16px; font-size:13px; cursor:pointer;">
+      📨 テスト送信
+    </button>
+  </div>
+
+  <div id="cw_test_result" style="margin-top:10px; padding:8px 12px; border-radius:3px; font-size:13px; display:none;"></div>
+</div>
+
+<script>
+function cwSendTest() {
+  var btn     = document.getElementById('cw_test_btn');
+  var result  = document.getElementById('cw_test_result');
+  var target = document.getElementById('settings_default_room_id').value.trim();
+
+  if (!target) {
+    showResult('error', '❌ 送信先ルームIDが指定されていません。');
+    return;
+  }
+
+  btn.disabled    = true;
+  btn.textContent = '送信中...';
+  showResult('info', '⏳ テストメッセージを送信中...');
+
+  // Redmine上のプロキシエンドポイント経由でChatWork APIを呼ぶ（CORS回避）
+  var csrfToken = document.querySelector('meta[name="csrf-token"]') &&
+                  document.querySelector('meta[name="csrf-token"]').getAttribute('content');
+
+  fetch('<%= url_for(controller: :chatwork_notify, action: :test) %>', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/x-www-form-urlencoded',
+      'X-CSRF-Token': csrfToken || ''
+    },
+    body: 'room_id=' + encodeURIComponent(target)
+  })
+  .then(function(res) { return res.json(); })
+  .then(function(data) {
+    showResult(data.ok ? 'success' : 'error', data.message);
+  })
+  .catch(function(err) {
+    showResult('error', '❌ 通信エラー: ' + err.message);
+  })
+  .finally(function() {
+    btn.disabled    = false;
+    btn.textContent = '📨 テスト送信';
+  });
+
+  function showResult(type, msg) {
+    var colors = {
+      success: { bg: '#efffef', border: '#6abf6a', color: '#2d6a2d' },
+      error:   { bg: '#fff0f0', border: '#e08080', color: '#8b0000' },
+      info:    { bg: '#f0f4ff', border: '#9ab0e0', color: '#334' }
+    };
+    var c = colors[type];
+    result.style.display    = 'block';
+    result.style.background = c.bg;
+    result.style.border     = '1px solid ' + c.border;
+    result.style.color      = c.color;
+    result.textContent      = msg;
+  }
+}
+</script>

@@ -1,0 +1,4 @@
+/* チケット作成・編集画面のプロジェクト選択プルダウンを非表示 */
+form#issue-form p:has(select#issue_project_id) {
+  display: none;
+}

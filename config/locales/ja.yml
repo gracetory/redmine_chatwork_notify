@@ -1,0 +1,4 @@
+ja:
+  plugin_redmine_chatwork_notify:
+    name: Redmine ChatWork Notify
+    description: チケット作成・編集時にChatWorkへ任意で通知するプラグイン
